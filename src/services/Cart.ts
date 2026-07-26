@@ -1,71 +1,76 @@
+import type { CarItem } from "../models/CarItem";
 import type { Product } from "../models/Product";
 
-// Local CartItem type to avoid missing-module import errors
-interface CartItem {
-    product: Product;
-    quantity: number;
-}
+export type CartApplyResult =
+  | { status: "updated" }
+  | { status: "empty" }
+  | { status: "not_found"; productId: string };
 
-class Cart {
+export class Cart {
+  private items: CarItem[] = [];
 
-    private items: CartItem[] = [];
+  addProduct(product: Product, quantity: number = 1): void {
+    const existing = this.items.find((item) => item.product.id === product.id);
 
-    public addProduct(product: Product, quantity: number = 1): void {
-
-        const existing = this.items.find(
-            item => item.product.id === product.id
-        );
-
-        if (existing) {
-            existing.quantity += quantity;
-        } else {
-            this.items.push({
-                product,
-                quantity
-            });
-        }
-
+    if (existing) {
+      existing.quantity += quantity;
+      return;
     }
 
-    public removeProduct(productId: Product['id']): void {
+    this.items.push({ product, quantity });
+  }
 
-        this.items = this.items.filter(
-            item => item.product.id !== productId
-        );
+  removeProduct(productId: Product["id"]): void {
+    this.items = this.items.filter((item) => item.product.id !== productId);
+  }
 
+  updateQuantity(productId: Product["id"], quantity: number): void {
+    const item = this.items.find((item) => item.product.id === productId);
+    if (!item) {
+      return;
+    }
+    item.quantity = quantity;
+  }
+
+  apply(productId: string, quantityDelta: number): CartApplyResult {
+    const existing = this.items.find((item) => item.product.id === productId);
+
+    if (!existing && quantityDelta < 0) {
+      return { status: "not_found", productId };
     }
 
-
-    public updateQuantity(productId: Product['id'], quantity: number): void {
-
-        const item = this.items.find(
-            item => item.product.id === productId
-        );
-
-        if (!item) {
-            return;
-        }
-
-        item.quantity = quantity;
-
+    if (!existing) {
+      this.addProduct({ id: productId, name: productId, price: 0 }, quantityDelta);
+      return { status: "updated" };
     }
 
-    public clear(): void {
-        this.items = [];
+    const nextQuantity = existing.quantity + quantityDelta;
+
+    if (nextQuantity <= 0) {
+      this.removeProduct(productId);
+      return this.isEmpty() ? { status: "empty" } : { status: "updated" };
     }
 
-    public getItems(): CartItem[] {
-        return this.items;
-    }
+    this.updateQuantity(productId, nextQuantity);
+    return { status: "updated" };
+  }
 
-    public getTotal(): number {
+  clear(): void {
+    this.items = [];
+  }
 
-        return this.items.reduce((total, item) => {
+  getItems(): CarItem[] {
+    return this.items;
+  }
 
-            return total + item.product.price * item.quantity;
+  isEmpty(): boolean {
+    return this.items.length === 0;
+  }
 
-        }, 0);
-
-    }
-
+  getTotal(): number {
+    return this.items.reduce(
+      (total, item) => total + item.product.price * item.quantity,
+      0,
+    );
+  }
 }
