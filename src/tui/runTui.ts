@@ -1,6 +1,6 @@
 import * as readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
-import type { CarItem } from "../models/CarItem";
+import { Cart } from "../services/Cart";
 import {
   askName,
   greet,
@@ -30,7 +30,7 @@ export function createReadlineIo(): Io {
 }
 
 export async function runTui(io: Io = createReadlineIo()): Promise<void> {
-  const items = new Map<string, number>();
+  const cart = new Cart();
 
   io.write(askName());
   const name = (await io.read()).trim();
@@ -49,33 +49,20 @@ export async function runTui(io: Io = createReadlineIo()): Promise<void> {
       continue;
     }
 
-    const current = items.get(parsed.productId);
+    const result = cart.apply(parsed.productId, parsed.quantityDelta);
 
-    if (current === undefined && parsed.quantityDelta < 0) {
-      io.write(renderProductNotFound(parsed.productId));
+    if (result.status === "not_found") {
+      io.write(renderProductNotFound(result.productId));
       continue;
     }
 
-    const nextQuantity = (current ?? 0) + parsed.quantityDelta;
-
-    if (nextQuantity <= 0) {
-      items.delete(parsed.productId);
-      io.write(
-        items.size === 0 ? renderEmptyCart() : renderCart(toCarItems(items)),
-      );
+    if (result.status === "empty" || cart.isEmpty()) {
+      io.write(renderEmptyCart());
       continue;
     }
 
-    items.set(parsed.productId, nextQuantity);
-    io.write(renderCart(toCarItems(items)));
+    io.write(renderCart(cart.getItems()));
   }
 
   io.close();
-}
-
-function toCarItems(items: Map<string, number>): CarItem[] {
-  return Array.from(items.entries()).map(([id, quantity]) => ({
-    product: { id, name: id, price: 0 },
-    quantity,
-  }));
 }
